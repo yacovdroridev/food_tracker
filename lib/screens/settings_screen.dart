@@ -10,6 +10,23 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  final _apiKeyController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final foodProvider = Provider.of<FoodProvider>(context, listen: false);
+      _apiKeyController.text = foodProvider.geminiApiKey ?? '';
+    });
+  }
+
+  @override
+  void dispose() {
+    _apiKeyController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final foodProvider = Provider.of<FoodProvider>(context);
@@ -19,13 +36,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Scaffold(
         backgroundColor: const Color(0xFF0F172A),
         appBar: AppBar(
-          title: const Text('🔔 הגדרות ותזכורות', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF1F5F9))),
+          title: const Text('⚙️ הגדרות, תזכורות ו-AI', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF1F5F9))),
           centerTitle: true,
           backgroundColor: Colors.transparent,
           elevation: 0,
         ),
         body: SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
             padding: const EdgeInsets.all(24.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -52,7 +70,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                             SizedBox(height: 4),
                             Text(
-                              'מחקרים מראים שתיעוד חזותי (צילום) של המזון שאנו אוכלים משפר ב-80% את מודעות האכילה ועוזר לשמור על אורח חיים בריא ומאוזן.',
+                              'מחקרים מראים שתיעוד חזותי (צילום) של המזון שאנו אוכלים משפר ב-80% את מודעות האכילה ועוזר לשמור על אורח כיול בריא ומאוזן.',
                               style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12, height: 1.4),
                             ),
                           ],
@@ -61,20 +79,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 28),
 
+                // Alarm Clock Card
                 const Text(
-                  'התראות ותזכורות יומיות',
-                  style: TextStyle(color: Color(0xFFE2E8F0), fontSize: 18, fontWeight: FontWeight.bold),
+                  'התראות ותזכורות יומיות ⏰',
+                  style: TextStyle(color: Color(0xFFE2E8F0), fontSize: 17, fontWeight: FontWeight.bold),
                 ),
-                const SizedBox(height: 8),
-                const Text(
-                  'הגדירו שעה שבה תקבלו תזכורת חביבה לצלם ולתעד את מה שאכלתם כדי לא לפספס אף ארוחה.',
-                  style: TextStyle(color: Color(0xFF64748B), fontSize: 13, height: 1.4),
-                ),
-                const SizedBox(height: 16),
-
-                // Reminder selector card
+                const SizedBox(height: 12),
                 Card(
                   color: const Color(0xFF1E293B),
                   shape: RoundedRectangleBorder(
@@ -82,22 +94,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     side: const BorderSide(color: Color(0xFF334155), width: 1),
                   ),
                   child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     leading: Container(
                       padding: const EdgeInsets.all(8),
                       decoration: const BoxDecoration(
                         color: Color(0xFF10B981),
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(Icons.notifications_active, color: Colors.white, size: 20),
+                      child: const Icon(Icons.notifications_active, color: Colors.white, size: 20),
                     ),
                     title: const Text(
                       'תזכורת יומית קבועה',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                     subtitle: Text(
                       'שעה מוגדרת: ${foodProvider.reminderTime}',
-                      style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                      style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                     ),
                     trailing: ElevatedButton(
                       onPressed: () async {
@@ -131,18 +143,122 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF10B981),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
-                      child: const Text('שנה שעה', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      child: const Text('שנה שעה', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11)),
                     ),
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(height: 28),
+
+                // Gemini API Card section
+                const Text(
+                  'הגדרת בינה מלאכותית 🤖',
+                  style: TextStyle(color: Color(0xFFE2E8F0), fontSize: 17, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'הזינו מפתח Gemini API של גוגל כדי להפעיל את זיהוי המאכלים וחישוב הערכים התזונתיים האוטומטי.',
+                  style: TextStyle(color: Color(0xFF64748B), fontSize: 12, height: 1.4),
+                ),
+                const SizedBox(height: 12),
+                
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1E293B),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFF334155), width: 1),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'מפתח Google Gemini API 🔑',
+                        style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: _apiKeyController,
+                        obscureText: true,
+                        style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 12),
+                        decoration: InputDecoration(
+                          hintText: 'הדביקו כאן את מפתח ה-API שלכם...',
+                          hintStyle: const TextStyle(color: Color(0xFF475569), fontSize: 12),
+                          filled: true,
+                          fillColor: const Color(0xFF0F172A),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          TextButton(
+                            onPressed: () {
+                              // Link to instructions or help
+                              showDialog(
+                                context: context,
+                                builder: (context) => Directionality(
+                                  textDirection: TextDirection.rtl,
+                                  child: AlertDialog(
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                                    backgroundColor: const Color(0xFF1E293B),
+                                    title: const Text('איך משיגים מפתח API חינם? 🔑', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                                    content: const Text(
+                                      '1. היכנסו לכתובת: aistudio.google.com\n'
+                                      '2. התחברו עם חשבון הגוגל שלכם.\n'
+                                      '3. לחצו על "Get API Key" בצד שמאל.\n'
+                                      '4. לחצו על "Create API Key" והעתיקו את המפתח שנוצר.\n'
+                                      '5. הדביקו את המפתח כאן באפליקציה ושמרו!\n\n'
+                                      'המפתח הוא חינמי לחלוטין ומאפשר לכם לבצע מאות זיהויי ארוחות ביום ללא תשלום.',
+                                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13, height: 1.5),
+                                    ),
+                                    actions: [
+                                      ElevatedButton(
+                                        onPressed: () => Navigator.pop(context),
+                                        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
+                                        child: const Text('הבנתי, תודה! 👍', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                            child: const Text(
+                              '💡 איך משיגים מפתח חינם?',
+                              style: TextStyle(color: Color(0xFF38BDF8), fontSize: 12, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          ElevatedButton(
+                            onPressed: () {
+                              foodProvider.setGeminiApiKey(_apiKeyController.text);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('מפתח ה-API נשמר בהצלחה! 🪄🔑'),
+                                  backgroundColor: Color(0xFF10B981),
+                                ),
+                              );
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF10B981),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            child: const Text('שמור מפתח', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 48),
 
                 // Version Info
                 const Center(
                   child: Text(
-                    'גרסה 1.0.0 (Beta) | פותח באהבה ❤️',
+                    'גרסה 3.0.0 (AI Edition) | פותח באהבה ❤️',
                     style: TextStyle(color: Color(0xFF475569), fontSize: 12),
                   ),
                 ),

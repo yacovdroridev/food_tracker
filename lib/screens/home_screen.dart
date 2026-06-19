@@ -28,7 +28,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFF0F172A), // Peacefully dark background (slate blue-grey)
+        backgroundColor: const Color(0xFF0F172A), // Slate blue-grey
         appBar: AppBar(
           title: const Text(
             '🍎 יומן התזונה שלי',
@@ -46,7 +46,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   MaterialPageRoute(builder: (context) => const SettingsScreen()),
                 );
               },
-              tooltip: 'הגדרת תזכורות',
+              tooltip: 'הגדרת תזכורות / מפתח AI',
             )
           ],
         ),
@@ -195,7 +195,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'לחצו על כפתור צילום הארוחה למטה כדי להתחיל לתעד את התזונה שלכם בצורה חזותית וקלה!',
+              'לחצו על כפתור תיעוד הארוחה למטה כדי להתחיל לצלם ולזהות אוכל באמצעות ה-AI!',
               textAlign: TextAlign.center,
               style: TextStyle(color: Color(0xFF64748B), fontSize: 14),
             ),
@@ -212,12 +212,35 @@ class _HomeScreenState extends State<HomeScreen> {
       itemCount: entries.length,
       itemBuilder: (context, index) {
         final entry = entries[index];
-        return _buildEntryCard(entry, provider);
+        return FoodEntryCard(entry: entry, provider: provider);
       },
     );
   }
+}
 
-  Widget _buildEntryCard(FoodEntry entry, FoodProvider provider) {
+// Custom Stateful Food Entry Card Widget to manage active PageView slide and captions
+class FoodEntryCard extends StatefulWidget {
+  final FoodEntry entry;
+  final FoodProvider provider;
+
+  const FoodEntryCard({
+    super.key,
+    required this.entry,
+    required this.provider,
+  });
+
+  @override
+  State<FoodEntryCard> createState() => _FoodEntryCardState();
+}
+
+class _FoodEntryCardState extends State<FoodEntryCard> {
+  int _activeImageIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+    final provider = widget.provider;
+    
     final String timeStr = intl.DateFormat('HH:mm').format(entry.dateTime);
     final String dateStr = intl.DateFormat('dd/MM/yyyy').format(entry.dateTime);
 
@@ -255,17 +278,22 @@ class _HomeScreenState extends State<HomeScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Images Carousel Preview Header (if exists)
-            if (entry.imagePaths.isNotEmpty)
+            if (entry.items.isNotEmpty)
               SizedBox(
                 height: 220,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
                     PageView.builder(
-                      itemCount: entry.imagePaths.length,
+                      itemCount: entry.items.length,
                       physics: const BouncingScrollPhysics(),
+                      onPageChanged: (idx) {
+                        setState(() {
+                          _activeImageIndex = idx;
+                        });
+                      },
                       itemBuilder: (context, imgIndex) {
-                        return _buildFoodImage(entry.imagePaths[imgIndex]);
+                        return _buildFoodImage(entry.items[imgIndex].imagePath);
                       },
                     ),
                     // Gradient overlay for better text contrast
@@ -277,7 +305,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           colors: [
                             Colors.black.withOpacity(0.6),
                             Colors.transparent,
-                            Colors.black.withOpacity(0.5),
+                            Colors.black.withOpacity(0.6),
                           ],
                         ),
                       ),
@@ -308,32 +336,76 @@ class _HomeScreenState extends State<HomeScreen> {
                         tooltip: 'מחק תיעוד',
                       ),
                     ),
-                    // Swipe indicator helper badge bottom left
-                    if (entry.imagePaths.length > 1)
-                      Positioned(
-                        bottom: 12,
-                        left: 12,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.6),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            'החלק לראות פריטים (${entry.imagePaths.length}) 🔄',
-                            style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold),
-                          ),
-                        ),
+                    // Caption label overlay on bottom center of image
+                    Positioned(
+                      bottom: 12,
+                      left: 12,
+                      right: 12,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          if (entry.items[_activeImageIndex].caption.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.7),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: const Color(0xFF10B981).withOpacity(0.4), width: 1),
+                              ),
+                              child: Text(
+                                entry.items[_activeImageIndex].caption,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: Color(0xFF10B981), fontSize: 13, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          const SizedBox(height: 6),
+                          // Carousel pagination tracker indicators
+                          if (entry.items.length > 1)
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: List.generate(entry.items.length, (dotIndex) {
+                                final isCur = dotIndex == _activeImageIndex;
+                                return AnimatedContainer(
+                                  duration: const Duration(milliseconds: 200),
+                                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                                  width: isCur ? 16 : 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: isCur ? const Color(0xFF10B981) : Colors.white30,
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                );
+                              }),
+                            ),
+                        ],
                       ),
-                    // Date time footer
+                    ),
+                    // Date time footer bottom right
                     Positioned(
                       bottom: 12,
                       right: 12,
                       child: Text(
                         '$timeStr | $dateStr',
-                        style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                        style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold),
                       ),
                     ),
+                    // Item index floating overlay bottom left
+                    if (entry.items.length > 1)
+                      Positioned(
+                        bottom: 12,
+                        left: 12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.6),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            '${_activeImageIndex + 1}/${entry.items.length}',
+                            style: const TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -344,7 +416,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (entry.imagePaths.isEmpty) ...[
+                  if (entry.items.isEmpty) ...[
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -373,14 +445,22 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: const TextStyle(color: Color(0xFFF1F5F9), fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   if (entry.notes != null && entry.notes!.trim().isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      entry.notes!,
-                      style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14, height: 1.4),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F172A),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFF334155), width: 1),
+                      ),
+                      child: Text(
+                        entry.notes!,
+                        style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13, height: 1.45),
+                      ),
                     ),
                   ],
                   // If no image, show a smaller delete button in the footer
-                  if (entry.imagePaths.isEmpty) ...[
+                  if (entry.items.isEmpty) ...[
                     const Divider(color: Color(0xFF334155), height: 24),
                     Align(
                       alignment: Alignment.centerLeft,
