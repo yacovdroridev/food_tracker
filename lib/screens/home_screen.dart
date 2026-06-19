@@ -254,14 +254,20 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Image Preview Header (if exists)
-            if (entry.imagePath != null)
+            // Images Carousel Preview Header (if exists)
+            if (entry.imagePaths.isNotEmpty)
               SizedBox(
                 height: 220,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    _buildFoodImage(entry.imagePath!),
+                    PageView.builder(
+                      itemCount: entry.imagePaths.length,
+                      physics: const BouncingScrollPhysics(),
+                      itemBuilder: (context, imgIndex) {
+                        return _buildFoodImage(entry.imagePaths[imgIndex]);
+                      },
+                    ),
                     // Gradient overlay for better text contrast
                     Container(
                       decoration: BoxDecoration(
@@ -302,6 +308,23 @@ class _HomeScreenState extends State<HomeScreen> {
                         tooltip: 'מחק תיעוד',
                       ),
                     ),
+                    // Swipe indicator helper badge bottom left
+                    if (entry.imagePaths.length > 1)
+                      Positioned(
+                        bottom: 12,
+                        left: 12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.6),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'החלק לראות פריטים (${entry.imagePaths.length}) 🔄',
+                            style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
                     // Date time footer
                     Positioned(
                       bottom: 12,
@@ -321,7 +344,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (entry.imagePath == null) ...[
+                  if (entry.imagePaths.isEmpty) ...[
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -357,7 +380,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ],
                   // If no image, show a smaller delete button in the footer
-                  if (entry.imagePath == null) ...[
+                  if (entry.imagePaths.isEmpty) ...[
                     const Divider(color: Color(0xFF334155), height: 24),
                     Align(
                       alignment: Alignment.centerLeft,

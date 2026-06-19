@@ -19,7 +19,7 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
   final _notesController = TextEditingController();
   
   MealType _selectedMealType = MealType.lunch;
-  XFile? _imageFile;
+  final List<XFile> _imageFiles = [];
   bool _isSaving = false;
 
   final ImagePicker _picker = ImagePicker();
@@ -41,12 +41,18 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
       );
       if (pickedFile != null) {
         setState(() {
-          _imageFile = pickedFile;
+          _imageFiles.add(pickedFile);
         });
       }
     } catch (e) {
       debugPrint("Error picking image: $e");
     }
+  }
+
+  void _removeImage(int index) {
+    setState(() {
+      _imageFiles.removeAt(index);
+    });
   }
 
   Future<void> _saveForm() async {
@@ -62,7 +68,7 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
       await provider.addEntry(
         foodName: _foodNameController.text.trim(),
         mealType: _selectedMealType,
-        imageFile: _imageFile,
+        imageFiles: _imageFiles,
         notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
       );
 
@@ -117,8 +123,10 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Image capture/selector preview
-                        _buildImagePlaceholder(),
+                        // Multiple images horizontal scroll selector
+                        const Text('תמונות מוצרי המזון בארוחה 📸', style: TextStyle(color: Color(0xFFE2E8F0), fontSize: 16, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 12),
+                        _buildImagesSection(),
                         const SizedBox(height: 24),
 
                         // Food Name text field
@@ -191,83 +199,124 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
     );
   }
 
-  Widget _buildImagePlaceholder() {
-    return Container(
-      height: 220,
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF334155), width: 1.5),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: _imageFile != null
-            ? Stack(
-                fit: StackFit.expand,
-                children: [
-                  kIsWeb
-                      ? Image.network(_imageFile!.path, fit: BoxFit.cover)
-                      : Image.file(File(_imageFile!.path), fit: BoxFit.cover),
-                  Positioned(
-                    bottom: 12,
-                    left: 12,
-                    right: 12,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        ElevatedButton.icon(
-                          onPressed: () => _pickImage(ImageSource.camera),
-                          icon: const Icon(Icons.camera_alt, size: 16, color: Colors.white),
-                          label: const Text('צלם שוב', style: TextStyle(color: Colors.white, fontSize: 12)),
-                          style: ElevatedButton.styleFrom(backgroundColor: Colors.black.withOpacity(0.6)),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton.icon(
-                          onPressed: () => _pickImage(ImageSource.gallery),
-                          icon: const Icon(Icons.photo_library, size: 16, color: Colors.white),
-                          label: const Text('גלריה', style: TextStyle(color: Colors.white, fontSize: 12)),
-                          style: ElevatedButton.styleFrom(backgroundColor: Colors.black.withOpacity(0.6)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              )
-            : Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.add_a_photo, size: 48, color: Color(0xFF10B981)),
-                  const SizedBox(height: 12),
-                  const Text('הוספת תמונה של הארוחה', style: TextStyle(color: Color(0xFF94A3B8), fontWeight: FontWeight.bold, fontSize: 15)),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      ElevatedButton.icon(
-                        onPressed: () => _pickImage(ImageSource.camera),
-                        icon: const Icon(Icons.camera_alt, color: Colors.white),
-                        label: const Text('צילום מצלמה 📸', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF1E293B),
-                          side: const BorderSide(color: Color(0xFF10B981), width: 1),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      ElevatedButton.icon(
-                        onPressed: () => _pickImage(ImageSource.gallery),
-                        icon: const Icon(Icons.photo_library, color: Colors.white),
-                        label: const Text('בחירה מגלריה 🖼️', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF1E293B),
-                          side: const BorderSide(color: Color(0xFF475569), width: 1),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+  Widget _buildImagesSection() {
+    return SizedBox(
+      height: 150,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: _imageFiles.length + 1,
+        itemBuilder: (context, index) {
+          if (index == _imageFiles.length) {
+            // "Add Another Image" button card at the end
+            return GestureDetector(
+              onTap: () => _showImageSourceBottomSheet(),
+              child: Container(
+                width: 120,
+                margin: const EdgeInsets.only(left: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E293B),
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: const Color(0xFF10B981), width: 1.5, style: BorderStyle.solid),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: const [
+                    Icon(Icons.add_a_photo, color: Color(0xFF10B981), size: 32),
+                    SizedBox(height: 8),
+                    Text('הוסף מוצר 📸', style: TextStyle(color: Color(0xFF10B981), fontSize: 11, fontWeight: FontWeight.bold)),
+                  ],
+                ),
               ),
+            );
+          }
+
+          final imageFile = _imageFiles[index];
+          return Stack(
+            children: [
+              Container(
+                width: 120,
+                margin: const EdgeInsets.only(left: 12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: const Color(0xFF334155), width: 1),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: kIsWeb
+                      ? Image.network(imageFile.path, fit: BoxFit.cover)
+                      : Image.file(File(imageFile.path), fit: BoxFit.cover),
+                ),
+              ),
+              // Delete badge overlay
+              Positioned(
+                top: 4,
+                left: 16,
+                child: GestureDetector(
+                  onTap: () => _removeImage(index),
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: Colors.redAccent,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.close, color: Colors.white, size: 14),
+                  ),
+                ),
+              ),
+              // Number badge overlay
+              Positioned(
+                bottom: 8,
+                right: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.7),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'פריט ${index + 1}',
+                    style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showImageSourceBottomSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1E293B),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.camera_alt, color: Color(0xFF10B981)),
+                title: const Text('צלם מוצר במצלמה 📸', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                onTap: () {
+                  Navigator.pop(context);
+                  _pickImage(ImageSource.camera);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library, color: Color(0xFF38BDF8)),
+                title: const Text('בחר תמונה מגלריה 🖼️', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                onTap: () {
+                  Navigator.pop(context);
+                  _pickImage(ImageSource.gallery);
+                },
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -6,7 +6,7 @@ class FoodEntry {
   final String id;
   final DateTime dateTime;
   final String foodName;
-  final String? imagePath; // Local path or base64 data URL
+  final List<String> imagePaths; // Local paths or base64 data URLs
   final MealType mealType;
   final String? notes;
 
@@ -14,7 +14,7 @@ class FoodEntry {
     required this.id,
     required this.dateTime,
     required this.foodName,
-    this.imagePath,
+    required this.imagePaths,
     required this.mealType,
     this.notes,
   });
@@ -24,18 +24,26 @@ class FoodEntry {
       'id': id,
       'dateTime': dateTime.toIso8601String(),
       'foodName': foodName,
-      'imagePath': imagePath,
+      'imagePaths': imagePaths,
       'mealType': mealType.name,
       'notes': notes,
     };
   }
 
   factory FoodEntry.fromMap(Map<String, dynamic> map) {
+    // Graceful backward compatibility handling for older single imagePath entries
+    List<String> paths = [];
+    if (map['imagePaths'] != null) {
+      paths = List<String>.from(map['imagePaths']);
+    } else if (map['imagePath'] != null) {
+      paths = [map['imagePath'] as String];
+    }
+
     return FoodEntry(
       id: map['id'] ?? '',
       dateTime: DateTime.parse(map['dateTime']),
       foodName: map['foodName'] ?? '',
-      imagePath: map['imagePath'],
+      imagePaths: paths,
       mealType: MealType.values.firstWhere(
         (e) => e.name == map['mealType'],
         orElse: () => MealType.snack,
