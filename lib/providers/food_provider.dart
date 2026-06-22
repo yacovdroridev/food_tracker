@@ -7,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path/path.dart' as p;
-import 'package:google_generative_ai/google_generative_ai.dart';
+import 'package:http/http.dart' as http;
 import '../models/food_entry.dart';
 
 class FoodProvider extends ChangeNotifier {
@@ -247,7 +247,7 @@ class FoodProvider extends ChangeNotifier {
     }
   }
 
-  // Analyze image using Gemini AI (throws on error to let UI catch and show description)
+  // Analyze image using Gemini AI via REST API (v1) to avoid legacy SDK model resolution issues.
   Future<Map<String, dynamic>?> analyzeFoodImage({XFile? imageFile, String? imagePath}) async {
     if (_geminiApiKey == null || _geminiApiKey!.isEmpty) {
       throw Exception("מפתח API חסר. אנא הגדירו מפתח API תקין בהגדרות.");
@@ -285,49 +285,64 @@ class FoodProvider extends ChangeNotifier {
         return null;
       }
 
-      final content = [
-        Content.multi([
-          DataPart(mimeType, bytes),
-          TextPart(
-            "Analyze the food in this photo. Return a strictly structured JSON in Hebrew. "
-            "JSON structure MUST be exactly: "
-            "{\n"
-            "  \"name\": \"Short Hebrew name for this food item (max 3 words)\",\n"
-            "  \"calories\": 120,\n"
-            "  \"protein\": 5,\n"
-            "  \"carbs\": 15,\n"
-            "  \"fat\": 4,\n"
-            "  \"description\": \"A short description or health tip in Hebrew (1 sentence)\"\n"
-            "}"
-          ),
-        ])
-      ];
+      final prompt = [
+        "Analyze the food in this photo. Return a strictly structured JSON in Hebrew. ",
+        "JSON structure MUST be exactly: ",
+        "{\n",
+        "  \"name\": \"Short Hebrew name for this food item (max 3 words)\",\n",
+        "  \"calories\": 120,\n",
+        "  \"protein\": 5,\n",
+        "  \"carbs\": 15,\n",
+        "  \"fat\": 4,\n",
+        "  \"description\": \"A short description or health tip in Hebrew (1 sentence)\"\n",
+        "}"
+      ].join();
 
-      final model = GenerativeModel(
-        model: 'gemini-1.5-flash',
-        apiKey: _geminiApiKey!,
+      final body = jsonEncode({
+        "contents": [
+          {
+            "parts": [
+              {"text": prompt},
+              {"inline_data": {"mime_type": mimeType, "data": base64Encode(bytes)}}
+            ]
+          }
+        ]
+      });
+
+      final uri = Uri.parse(
+        'https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=${_geminiApiKey!}',
       );
 
-      final response = await model.generateContent(content);
-      final text = response.text;
-      
-      if (text != null) {
-        String cleanJson = text.trim();
-        if (cleanJson.startsWith('```')) {
-          cleanJson = cleanJson.replaceFirst(RegExp(r'^```(json)?'), '');
-          if (cleanJson.endsWith('```')) {
-            cleanJson = cleanJson.substring(0, cleanJson.length - 3);
-          }
-          cleanJson = cleanJson.trim();
-        }
+      final response = await http.post(
+        uri,
+        headers: {'Content-Type': 'application/json'},
+        body: body,
+      );
 
-        final Map<String, dynamic> data = json.decode(cleanJson);
-        return data;
+      if (response.statusCode != 200) {
+        throw Exception('Gemini request failed: ${response.statusCode} ${response.body}');
       }
+
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final text = (data['candidates'] as List?)?.firstOrNull?['content']?['parts']?.first?['text'] as String?;
+
+      if (text == null) {
+        return null;
+      }
+
+      String cleanJson = text.trim();
+      if (cleanJson.startsWith('```')) {
+        cleanJson = cleanJson.replaceFirst(RegExp(r'^```(json)?'), '');
+        if (cleanJson.endsWith('```')) {
+          cleanJson = cleanJson.substring(0, cleanJson.length - 3);
+        }
+        cleanJson = cleanJson.trim();
+      }
+
+      return json.decode(cleanJson) as Map<String, dynamic>;
     } catch (e) {
       debugPrint("Gemini Analysis error: $e");
-      rethrow; // Propagate the error so UI can display it
+      rethrow;
     }
-    return null;
   }
 }
