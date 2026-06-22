@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart' as intl;
+import 'package:share_plus/share_plus.dart';
 import '../providers/food_provider.dart';
 import '../models/food_entry.dart';
+import '../services/report_excel_service.dart';
 import 'add_food_screen.dart';
 import 'settings_screen.dart';
 
@@ -38,6 +40,11 @@ class _HomeScreenState extends State<HomeScreen> {
           backgroundColor: Colors.transparent,
           elevation: 0,
           actions: [
+            IconButton(
+              icon: const Icon(Icons.ios_share, color: Color(0xFF38BDF8)),
+              onPressed: () => _showReportExportDialog(foodProvider.entries),
+              tooltip: 'יצוא דוח Excel',
+            ),
             IconButton(
               icon: const Icon(Icons.alarm, color: Color(0xFF10B981)),
               onPressed: () {
@@ -87,6 +94,83 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _showReportExportDialog(List<FoodEntry> entries) async {
+    if (entries.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('אין עדיין ארוחות לייצוא')),
+      );
+      return;
+    }
+
+    final period = await showDialog<ReportPeriod>(
+      context: context,
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          backgroundColor: const Color(0xFF1E293B),
+          title: const Text('יצוא דוח Excel 📊', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          content: const Text(
+            'בחרו איזה דוח להפיק:',
+            style: TextStyle(color: Color(0xFF94A3B8)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, ReportPeriod.weekly),
+              child: const Text('שבועי', style: TextStyle(color: Color(0xFF38BDF8))),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, ReportPeriod.monthly),
+              child: const Text('חודשי', style: TextStyle(color: Color(0xFF10B981))),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, ReportPeriod.all),
+              child: const Text('כללי', style: TextStyle(color: Color(0xFFF59E0B))),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (period == null) return;
+    await _exportExcelReport(entries, period);
+  }
+
+  Future<void> _exportExcelReport(List<FoodEntry> entries, ReportPeriod period) async {
+    try {
+      final reportEntries = ReportExcelService.filterEntries(entries: entries, period: period);
+      if (reportEntries.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('אין ארוחות בדוח ${ReportExcelService.periodLabel(period)}')),
+        );
+        return;
+      }
+
+      final bytes = ReportExcelService.buildWorkbook(entries: reportEntries, period: period);
+      final fileName = ReportExcelService.buildFileName(period: period);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              bytes,
+              name: fileName,
+              mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ),
+          ],
+          subject: 'דוח תזונה ${ReportExcelService.periodLabel(period)}',
+          title: fileName,
+          fileNameOverrides: [fileName],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('שגיאה ביצוא הדוח: $e')),
+      );
+    }
   }
 
   Widget _buildSummaryStats(List<FoodEntry> allEntries) {
@@ -303,9 +387,9 @@ class _FoodEntryCardState extends State<FoodEntryCard> {
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [
-                            Colors.black.withOpacity(0.6),
+                            Colors.black.withValues(alpha: 0.6),
                             Colors.transparent,
-                            Colors.black.withOpacity(0.6),
+                            Colors.black.withValues(alpha: 0.6),
                           ],
                         ),
                       ),
@@ -326,14 +410,30 @@ class _FoodEntryCardState extends State<FoodEntryCard> {
                         ),
                       ),
                     ),
-                    // Delete button top left
+                    // Edit and Delete buttons top left
                     Positioned(
                       top: 6,
                       left: 6,
-                      child: IconButton(
-                        icon: const Icon(Icons.delete_outline, color: Colors.white70),
-                        onPressed: () => _confirmDelete(entry, provider),
-                        tooltip: 'מחק תיעוד',
+                      child: Row(
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.edit_outlined, color: Colors.white70),
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => AddFoodScreen(existingEntry: entry),
+                                ),
+                              );
+                            },
+                            tooltip: 'ערוך ארוחה',
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, color: Colors.white70),
+                            onPressed: () => _confirmDelete(entry, provider),
+                            tooltip: 'מחק תיעוד',
+                          ),
+                        ],
                       ),
                     ),
                     // Caption label overlay on bottom center of image
@@ -348,9 +448,9 @@ class _FoodEntryCardState extends State<FoodEntryCard> {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                               decoration: BoxDecoration(
-                                color: Colors.black.withOpacity(0.7),
+                                color: Colors.black.withValues(alpha: 0.7),
                                 borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: const Color(0xFF10B981).withOpacity(0.4), width: 1),
+                                border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.4), width: 1),
                               ),
                               child: Text(
                                 entry.items[_activeImageIndex].caption,
@@ -397,7 +497,7 @@ class _FoodEntryCardState extends State<FoodEntryCard> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.6),
+                            color: Colors.black.withValues(alpha: 0.6),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
@@ -423,7 +523,7 @@ class _FoodEntryCardState extends State<FoodEntryCard> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: mealColor.withOpacity(0.2),
+                            color: mealColor.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: mealColor, width: 1),
                           ),
@@ -459,16 +559,30 @@ class _FoodEntryCardState extends State<FoodEntryCard> {
                       ),
                     ),
                   ],
-                  // If no image, show a smaller delete button in the footer
+                  // If no image, show edit and delete buttons in the footer
                   if (entry.items.isEmpty) ...[
                     const Divider(color: Color(0xFF334155), height: 24),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () => _confirmDelete(entry, provider),
-                        icon: const Icon(Icons.delete_outline, size: 16, color: Colors.redAccent),
-                        label: const Text('מחק', style: TextStyle(color: Colors.redAccent, fontSize: 12)),
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => AddFoodScreen(existingEntry: entry),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.edit_outlined, size: 16, color: Color(0xFF38BDF8)),
+                          label: const Text('ערוך', style: TextStyle(color: Color(0xFF38BDF8), fontSize: 12)),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => _confirmDelete(entry, provider),
+                          icon: const Icon(Icons.delete_outline, size: 16, color: Colors.redAccent),
+                          label: const Text('מחק', style: TextStyle(color: Colors.redAccent, fontSize: 12)),
+                        ),
+                      ],
                     ),
                   ],
                 ],

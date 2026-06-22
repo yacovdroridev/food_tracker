@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -8,7 +9,9 @@ import '../models/food_entry.dart';
 import 'settings_screen.dart';
 
 class AddFoodScreen extends StatefulWidget {
-  const AddFoodScreen({super.key});
+  final FoodEntry? existingEntry; // Optional existing entry for Edit Mode
+
+  const AddFoodScreen({super.key, this.existingEntry});
 
   @override
   State<AddFoodScreen> createState() => _AddFoodScreenState();
@@ -21,12 +24,32 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
   
   MealType _selectedMealType = MealType.lunch;
   
-  // List of items being added: Map contains 'file' (XFile) and 'caption' (String)
+  // List of items: Map contains 'file' (XFile? for new images) and/or 'imagePath' (String? for pre-existing), and 'caption' (String)
   final List<Map<String, dynamic>> _items = [];
   bool _isSaving = false;
   bool _isAnalyzing = false;
 
   final ImagePicker _picker = ImagePicker();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.existingEntry != null) {
+      final entry = widget.existingEntry!;
+      _foodNameController.text = entry.foodName;
+      _notesController.text = entry.notes ?? '';
+      _selectedMealType = entry.mealType;
+      
+      // Load pre-existing food items into our items list
+      for (final item in entry.items) {
+        _items.add({
+          'imagePath': item.imagePath,
+          'caption': item.caption,
+          'file': null, // Pre-existing, no new XFile
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -47,6 +70,7 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
         setState(() {
           _items.add({
             'file': pickedFile,
+            'imagePath': null,
             'caption': 'פריט ${_items.length + 1}',
           });
         });
@@ -77,7 +101,7 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
             autofocus: true,
             style: const TextStyle(color: Colors.white),
             decoration: InputDecoration(
-              hintText: 'למשל: סלט מלפפונים, ביצת עין...',
+              hintText: 'למשל: סלאט, אורז, עוף...',
               hintStyle: const TextStyle(color: Color(0xFF475569)),
               filled: true,
               fillColor: const Color(0xFF0F172A),
@@ -111,39 +135,7 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
     final foodProvider = Provider.of<FoodProvider>(context, listen: false);
     
     if (foodProvider.geminiApiKey == null || foodProvider.geminiApiKey!.isEmpty) {
-      // Guide them to set the API Key
-      showDialog(
-        context: context,
-        builder: (context) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            backgroundColor: const Color(0xFF1E293B),
-            title: const Text('מפתח Gemini חסר 🔑', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            content: const Text(
-              'כדי ליהנות מזיהוי מאכלים וחישוב ערכים תזונתיים אוטומטי באמצעות בינה מלאכותית, עליכם להזין תחילה מפתח Gemini API חופשי וחינמי של גוגל במסך ההגדרות.',
-              style: TextStyle(color: Color(0xFF94A3B8), height: 1.4),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('סגור', style: TextStyle(color: Color(0xFF64748B))),
-              ),
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const SettingsScreen()),
-                  );
-                },
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
-                child: const Text('הגדרת מפתח 🔑', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              ),
-            ],
-          ),
-        ),
-      );
+      _showKeyRequiredDialog();
       return;
     }
 
@@ -168,9 +160,14 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
 
       for (int i = 0; i < _items.length; i++) {
         final Map<String, dynamic> item = _items[i];
-        final XFile file = item['file'] as XFile;
+        final XFile? file = item['file'] as XFile?;
+        final String? path = item['imagePath'] as String?;
 
-        final result = await foodProvider.analyzeFoodImage(file);
+        final result = await foodProvider.analyzeFoodImage(
+          imageFile: file,
+          imagePath: path,
+        );
+
         if (result != null) {
           final String name = result['name'] ?? 'מאכל מזוהה';
           final int cal = result['calories'] ?? 0;
@@ -189,15 +186,13 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
           totalCarbs += carb;
           totalFat += fat;
 
-          detailsNotes.add('• **$name**: $cal קק״ל (חלבון: ${prot}ג, פחמימות: ${carb}ג, שומן: ${fat}ג) - $desc');
+          detailsNotes.add('• **$name**: $cal קק״ל (חלבון: $protג, פחמימות: $carbג, שומן: $fatג) - $desc');
         }
       }
 
       if (identifiedNames.isNotEmpty) {
-        // Auto populate main food name
         _foodNameController.text = identifiedNames.join(', ');
 
-        // Auto populate notes with full nutritional breakdown
         final buffer = StringBuffer();
         buffer.writeln('📊 הערכת ערכים תזונתיים באמצעות AI:');
         buffer.writeln('🔥 סה״כ קלוריות: $totalCalories קק״ל');
@@ -220,9 +215,14 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
             ),
           );
         }
+      } else {
+        throw Exception("לא התקבלו נתונים תקינים מניתוח התמונה.");
       }
     } catch (e) {
-      debugPrint("Analysis error: $e");
+      debugPrint("Analysis UI error: $e");
+      if (mounted) {
+        _showErrorDialog(e.toString());
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -230,6 +230,66 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
         });
       }
     }
+  }
+
+  void _showKeyRequiredDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          backgroundColor: const Color(0xFF1E293B),
+          title: const Text('מפתח Gemini חסר 🔑', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          content: const Text(
+            'כדי ליהנות מזיהוי מאכלים וחישוב ערכים תזונתיים אוטומטי באמצעות בינה מלאכותית, עליכם להזין תחילה מפתח Gemini API חופשי וחינמי של גוגל במסך ההגדרות.',
+            style: TextStyle(color: Color(0xFF94A3B8), height: 1.4),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('סגור', style: TextStyle(color: Color(0xFF64748B))),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const SettingsScreen()),
+                );
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
+              child: const Text('הגדרת מפתח 🔑', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showErrorDialog(String errorMsg) {
+    showDialog(
+      context: context,
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          backgroundColor: const Color(0xFF1E293B),
+          title: const Text('שגיאה בזיהוי ה-AI ⚠️', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          content: Text(
+            'הפעלת זיהוי ה-AI נכשלה עם השגיאה הבאה:\n\n$errorMsg\n\nאנא ודאו שמפתח ה-API תקין, שיש חיבור אינטרנט יציב, ושלא חרגתם ממכסות השימוש החינמיות של גוגל.',
+            style: const TextStyle(color: Color(0xFFE2E8F0), height: 1.4, fontSize: 13),
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1E293B), side: const BorderSide(color: Color(0xFF334155))),
+              child: const Text('הבנתי', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _saveForm() async {
@@ -242,19 +302,31 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
     final provider = Provider.of<FoodProvider>(context, listen: false);
     
     try {
-      await provider.addEntry(
-        foodName: _foodNameController.text.trim(),
-        mealType: _selectedMealType,
-        itemsToSave: _items,
-        notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
-      );
+      if (widget.existingEntry != null) {
+        // Edit Mode: Update existing entry
+        await provider.updateEntry(
+          id: widget.existingEntry!.id,
+          foodName: _foodNameController.text.trim(),
+          mealType: _selectedMealType,
+          itemsToSave: _items,
+          notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
+        );
+      } else {
+        // Add Mode: Create new entry
+        await provider.addEntry(
+          foodName: _foodNameController.text.trim(),
+          mealType: _selectedMealType,
+          itemsToSave: _items,
+          notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
+        );
+      }
 
       if (mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('הארוחה תועדה בהצלחה! 🍎📸'),
-            backgroundColor: Color(0xFF10B981),
+          SnackBar(
+            content: Text(widget.existingEntry != null ? 'התיעוד עודכן בהצלחה! 📝✨' : 'הארוחה תועדה בהצלחה! 🍎📸'),
+            backgroundColor: const Color(0xFF10B981),
           ),
         );
       }
@@ -279,12 +351,13 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isEditMode = widget.existingEntry != null;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: const Color(0xFF0F172A),
         appBar: AppBar(
-          title: const Text('📸 תיעוד ארוחה חדשה', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF1F5F9))),
+          title: Text(isEditMode ? '📝 עריכת תיעוד ארוחה' : '📸 תיעוד ארוחה חדשה', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF1F5F9))),
           centerTitle: true,
           backgroundColor: Colors.transparent,
           elevation: 0,
@@ -368,9 +441,9 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
                             elevation: 5,
                           ),
-                          child: const Text(
-                            'שמירת הארוחה ביומן 💾',
-                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.white),
+                          child: Text(
+                            isEditMode ? 'שמירת שינויים ועדכון 💾' : 'שמירת הארוחה ביומן 💾',
+                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.white),
                           ),
                         ),
                       ],
@@ -415,7 +488,7 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
                 borderRadius: BorderRadius.circular(15),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF10B981).withOpacity(0.3),
+                    color: const Color(0xFF10B981).withValues(alpha: 0.3),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -469,7 +542,8 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
           }
 
           final item = _items[index];
-          final XFile imageFile = item['file'] as XFile;
+          final XFile? imageFile = item['file'] as XFile?;
+          final String? imagePath = item['imagePath'] as String?;
           final String caption = item['caption'] as String;
 
           return Stack(
@@ -485,9 +559,15 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(14),
-                    child: kIsWeb
-                        ? Image.network(imageFile.path, fit: BoxFit.cover)
-                        : Image.file(File(imageFile.path), fit: BoxFit.cover),
+                    child: imageFile != null
+                        ? (kIsWeb
+                            ? Image.network(imageFile.path, fit: BoxFit.cover)
+                            : Image.file(File(imageFile.path), fit: BoxFit.cover))
+                        : (imagePath != null
+                            ? (imagePath.startsWith('data:image')
+                                ? Image.memory(base64Decode(imagePath.split(',')[1]), fit: BoxFit.cover)
+                                : Image.file(File(imagePath), fit: BoxFit.cover))
+                            : const Icon(Icons.broken_image, color: Colors.grey)),
                   ),
                 ),
               ),
@@ -515,7 +595,7 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.7),
+                    color: Colors.black.withValues(alpha: 0.7),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
