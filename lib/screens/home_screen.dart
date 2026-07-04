@@ -78,18 +78,21 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => const AddFoodScreen()),
-            );
-          },
-          backgroundColor: const Color(0xFF10B981), // Emerald green
-          icon: const Icon(Icons.add_a_photo, color: Colors.white),
-          label: const Text(
-            'תיעוד ארוחה 📸',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+        floatingActionButton: Padding(
+          padding: const EdgeInsets.only(bottom: 24.0),
+          child: FloatingActionButton.extended(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const AddFoodScreen()),
+              );
+            },
+            backgroundColor: const Color(0xFF10B981), // Emerald green
+            icon: const Icon(Icons.add_a_photo, color: Colors.white),
+            label: const Text(
+              'תיעוד ארוחה 📸',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+            ),
           ),
         ),
       ),
@@ -180,6 +183,29 @@ class _HomeScreenState extends State<HomeScreen> {
         e.dateTime.month == today.month &&
         e.dateTime.day == today.day).toList();
 
+    FoodEntry? lastMeal;
+    if (todayEntries.isNotEmpty) {
+      lastMeal = todayEntries.reduce((a, b) => a.dateTime.isAfter(b.dateTime) ? a : b);
+    } else if (allEntries.isNotEmpty) {
+      lastMeal = allEntries.reduce((a, b) => a.dateTime.isAfter(b.dateTime) ? a : b);
+    }
+
+    String timeSinceLastMeal = 'אין ארוחות';
+    if (lastMeal != null) {
+      final diff = today.difference(lastMeal.dateTime);
+      if (diff.isNegative) {
+        timeSinceLastMeal = 'עכשיו';
+      } else if (diff.inMinutes < 1) {
+        timeSinceLastMeal = 'עכשיו';
+      } else if (diff.inMinutes < 60) {
+        timeSinceLastMeal = '${diff.inMinutes} דק׳';
+      } else if (diff.inHours < 24) {
+        timeSinceLastMeal = '${diff.inHours} ש׳ ${diff.inMinutes % 60} דק׳';
+      } else {
+        timeSinceLastMeal = '${diff.inDays} ימים';
+      }
+    }
+
     return Container(
       margin: const EdgeInsets.all(16.0),
       padding: const EdgeInsets.all(16.0),
@@ -188,12 +214,48 @@ class _HomeScreenState extends State<HomeScreen> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFF334155), width: 1.5),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
+      child: Column(
         children: [
-          _buildStatColumn('ארוחות היום', '${todayEntries.length}', Icons.restaurant, const Color(0xFF10B981)),
-          Container(width: 1, height: 40, color: const Color(0xFF334155)),
-          _buildStatColumn('סה״כ מתועד', '${allEntries.length}', Icons.history, const Color(0xFF38BDF8)),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F172A),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.45), width: 1),
+            ),
+            child: Column(
+              children: [
+                const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.timer, color: Color(0xFFF59E0B), size: 20),
+                    SizedBox(width: 8),
+                    Text(
+                      'זמן צום / מאז הארוחה האחרונה',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Color(0xFFFBBF24), fontSize: 14, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  timeSinceLastMeal,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              Expanded(child: _buildStatColumn('ארוחות היום', '${todayEntries.length}', Icons.restaurant, const Color(0xFF10B981))),
+              Container(width: 1, height: 40, color: const Color(0xFF334155)),
+              Expanded(child: _buildStatColumn('סה״כ מתועד', '${allEntries.length}', Icons.history, const Color(0xFF38BDF8))),
+            ],
+          ),
         ],
       ),
     );
@@ -203,15 +265,26 @@ class _HomeScreenState extends State<HomeScreen> {
     return Column(
       children: [
         Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, color: color, size: 18),
             const SizedBox(width: 6),
-            Text(label, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13)),
+            Flexible(
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 6),
         Text(
           value,
+          textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
         ),
       ],

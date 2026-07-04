@@ -1,4 +1,4 @@
-package com.example.food_tracker.food_tracker
+package com.yacovdrori.foodtracker
 
 import io.flutter.embedding.android.FlutterActivity
 

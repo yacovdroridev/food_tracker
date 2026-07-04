@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path/path.dart' as p;
 import 'package:http/http.dart' as http;
 import '../models/food_entry.dart';
+import '../services/food_recognition_service.dart';
 
 class FoodProvider extends ChangeNotifier {
   List<FoodEntry> _entries = [];
@@ -21,20 +22,25 @@ class FoodProvider extends ChangeNotifier {
   String? get geminiApiKey => _geminiApiKey;
   bool get isLoading => _isLoading;
 
+
+  void _sortEntriesNewestFirst() {
+    _entries.sort((a, b) => b.dateTime.compareTo(a.dateTime));
+  }
+
   FoodProvider() {
-    _loadData();
+    loadData();
   }
 
   // Load saved entries and settings from SharedPreferences
-  Future<void> _loadData() async {
+  Future<void> loadData() async {
     _isLoading = true;
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
-      
+
       // Load Reminder Time
       _reminderTime = prefs.getString('reminder_time') ?? "13:00";
-      
+
       // Load Gemini API Key
       _geminiApiKey = prefs.getString('gemini_api_key');
 
@@ -42,6 +48,7 @@ class FoodProvider extends ChangeNotifier {
       final List<String>? savedList = prefs.getStringList('food_entries');
       if (savedList != null) {
         _entries = savedList.map((item) => FoodEntry.fromJson(item)).toList();
+        _sortEntriesNewestFirst();
       }
     } catch (e) {
       debugPrint("Error loading food entries: $e");
@@ -66,7 +73,9 @@ class FoodProvider extends ChangeNotifier {
   Future<void> addEntry({
     required String foodName,
     required MealType mealType,
-    required List<Map<String, dynamic>> itemsToSave, // keys: 'file' (XFile), 'caption' (String)
+    required List<Map<String, dynamic>>
+    itemsToSave, // keys: 'file' (XFile), 'caption' (String)
+    DateTime? mealDateTime,
     String? notes,
   }) async {
     List<FoodItem> savedItems = [];
@@ -74,7 +83,7 @@ class FoodProvider extends ChangeNotifier {
     for (int i = 0; i < itemsToSave.length; i++) {
       final file = itemsToSave[i]['file'] as XFile;
       final caption = itemsToSave[i]['caption'] as String;
-      
+
       try {
         String savedImagePath;
         if (kIsWeb) {
@@ -87,7 +96,7 @@ class FoodProvider extends ChangeNotifier {
           final uniqueSuffix = '${DateTime.now().millisecondsSinceEpoch}_$i';
           final fileName = 'food_$uniqueSuffix${p.extension(file.path)}';
           final localFile = File(p.join(appDir.path, fileName));
-          
+
           final bytes = await file.readAsBytes();
           await localFile.writeAsBytes(bytes);
           savedImagePath = localFile.path;
@@ -101,7 +110,7 @@ class FoodProvider extends ChangeNotifier {
 
     final newEntry = FoodEntry(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
-      dateTime: DateTime.now(),
+      dateTime: mealDateTime ?? DateTime.now(),
       foodName: foodName,
       items: savedItems,
       mealType: mealType,
@@ -109,6 +118,7 @@ class FoodProvider extends ChangeNotifier {
     );
 
     _entries.insert(0, newEntry);
+    _sortEntriesNewestFirst();
     notifyListeners();
     await _saveEntries();
   }
@@ -118,12 +128,14 @@ class FoodProvider extends ChangeNotifier {
     required String id,
     required String foodName,
     required MealType mealType,
-    required List<Map<String, dynamic>> itemsToSave, // keys: 'file' (XFile?) or 'imagePath' (String), 'caption' (String)
+    required List<Map<String, dynamic>>
+    itemsToSave, // keys: 'file' (XFile?) or 'imagePath' (String), 'caption' (String)
+    DateTime? mealDateTime,
     String? notes,
   }) async {
     final index = _entries.indexWhere((item) => item.id == id);
     if (index == -1) return;
-    
+
     final oldEntry = _entries[index];
     List<FoodItem> savedItems = [];
 
@@ -144,7 +156,7 @@ class FoodProvider extends ChangeNotifier {
             final uniqueSuffix = '${DateTime.now().millisecondsSinceEpoch}_$i';
             final fileName = 'food_$uniqueSuffix${p.extension(file.path)}';
             final localFile = File(p.join(appDir.path, fileName));
-            
+
             final bytes = await file.readAsBytes();
             await localFile.writeAsBytes(bytes);
             savedImagePath = localFile.path;
@@ -155,17 +167,21 @@ class FoodProvider extends ChangeNotifier {
         }
       } else if (itemData['imagePath'] != null) {
         // Pre-existing image
-        savedItems.add(FoodItem(
-          imagePath: itemData['imagePath'] as String,
-          caption: caption,
-        ));
+        savedItems.add(
+          FoodItem(
+            imagePath: itemData['imagePath'] as String,
+            caption: caption,
+          ),
+        );
       }
     }
 
     // Clean up edited out local files if on Mobile
     if (!kIsWeb) {
       for (final oldItem in oldEntry.items) {
-        final stillExists = savedItems.any((newItem) => newItem.imagePath == oldItem.imagePath);
+        final stillExists = savedItems.any(
+          (newItem) => newItem.imagePath == oldItem.imagePath,
+        );
         if (!stillExists) {
           try {
             final file = File(oldItem.imagePath);
@@ -181,7 +197,7 @@ class FoodProvider extends ChangeNotifier {
 
     final updatedEntry = FoodEntry(
       id: id,
-      dateTime: oldEntry.dateTime, // Keep original timestamp
+      dateTime: mealDateTime ?? oldEntry.dateTime,
       foodName: foodName,
       items: savedItems,
       mealType: mealType,
@@ -189,6 +205,7 @@ class FoodProvider extends ChangeNotifier {
     );
 
     _entries[index] = updatedEntry;
+    _sortEntriesNewestFirst();
     notifyListeners();
     await _saveEntries();
   }
@@ -198,7 +215,7 @@ class FoodProvider extends ChangeNotifier {
     final index = _entries.indexWhere((item) => item.id == id);
     if (index != -1) {
       final entry = _entries[index];
-      
+
       // Delete all local image files if on Mobile
       if (!kIsWeb) {
         for (final item in entry.items) {
@@ -208,7 +225,9 @@ class FoodProvider extends ChangeNotifier {
               await file.delete();
             }
           } catch (e) {
-            debugPrint("Error deleting local image file (${item.imagePath}): $e");
+            debugPrint(
+              "Error deleting local image file (${item.imagePath}): $e",
+            );
           }
         }
       }
@@ -248,7 +267,10 @@ class FoodProvider extends ChangeNotifier {
   }
 
   // Analyze image using Gemini AI via REST API (v1) to avoid legacy SDK model resolution issues.
-  Future<Map<String, dynamic>?> analyzeFoodImage({XFile? imageFile, String? imagePath}) async {
+  Future<Map<String, dynamic>?> analyzeFoodImage({
+    XFile? imageFile,
+    String? imagePath,
+  }) async {
     if (_geminiApiKey == null || _geminiApiKey!.isEmpty) {
       throw Exception("מפתח API חסר. אנא הגדירו מפתח API תקין בהגדרות.");
     }
@@ -295,7 +317,7 @@ class FoodProvider extends ChangeNotifier {
         "  \"carbs\": 15,\n",
         "  \"fat\": 4,\n",
         "  \"description\": \"A short description or health tip in Hebrew (1 sentence)\"\n",
-        "}"
+        "}",
       ].join();
 
       final body = jsonEncode({
@@ -303,10 +325,15 @@ class FoodProvider extends ChangeNotifier {
           {
             "parts": [
               {"text": prompt},
-              {"inline_data": {"mime_type": mimeType, "data": base64Encode(bytes)}}
-            ]
-          }
-        ]
+              {
+                "inline_data": {
+                  "mime_type": mimeType,
+                  "data": base64Encode(bytes),
+                },
+              },
+            ],
+          },
+        ],
       });
 
       final uri = Uri.parse(
@@ -320,11 +347,17 @@ class FoodProvider extends ChangeNotifier {
       );
 
       if (response.statusCode != 200) {
-        throw Exception('Gemini request failed: ${response.statusCode} ${response.body}');
+        throw Exception(
+          'Gemini request failed: ${response.statusCode} ${response.body}',
+        );
       }
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final text = (data['candidates'] as List?)?.firstOrNull?['content']?['parts']?.first?['text'] as String?;
+      final text =
+          (data['candidates'] as List?)
+                  ?.firstOrNull?['content']?['parts']
+                  ?.first?['text']
+              as String?;
 
       if (text == null) {
         return null;
@@ -345,4 +378,84 @@ class FoodProvider extends ChangeNotifier {
       rethrow;
     }
   }
+
+  // Calendar / streak helpers
+  List<DateTime> get entriesByDay {
+    final map = <DateTime, DateTime>{};
+    for (final e in _entries) {
+      final day = DateTime(e.dateTime.year, e.dateTime.month, e.dateTime.day);
+      map[day] = day;
+    }
+    final unique = map.values.toList()..sort();
+    return unique;
+  }
+
+  int get currentStreak {
+    if (_entries.isEmpty) return 0;
+    final today = DateTime.now();
+    final todayDay = DateTime(today.year, today.month, today.day);
+    final days = entriesByDay;
+    if (!days.contains(todayDay) && !days.contains(DateTime(today.year, today.month, today.day).subtract(const Duration(days: 1)))) {
+      return 0;
+    }
+    int streak = 0;
+    DateTime check = todayDay;
+    while (days.contains(check)) {
+      streak++;
+      check = check.subtract(const Duration(days: 1));
+    }
+    return streak;
+  }
+
+  int get weekEntriesCount {
+    final now = DateTime.now();
+    final weekAgo = now.subtract(const Duration(days: 7));
+    return _entries.where((e) => e.dateTime.isAfter(weekAgo)).length;
+  }
+ 
+  // Analyze image using on-device ML Kit (FoodRecognitionService)
+  Future<Map<String, dynamic>?> analyzeFoodImageOnDevice({
+    XFile? imageFile,
+    String? imagePath,
+  }) async {
+    final service = FoodRecognitionService();
+    String? sourcePath;
+    if (imageFile != null) {
+      sourcePath = imageFile.path;
+    } else if (imagePath != null) {
+      sourcePath = imagePath;
+    }
+
+    if (sourcePath == null || sourcePath.isEmpty || sourcePath.startsWith('data:image')) {
+      debugPrint('analyzeFoodImageOnDevice: no local file path available for ML Kit');
+      return null;
+    }
+
+    debugPrint('analyzeFoodImageOnDevice: trying ML Kit recognition for $sourcePath');
+    String? label = await service.getFirstFoodLabelRaw(sourcePath);
+    String description = 'זוהה באמצעות ML Kit (ללא ערכים תזונתיים)';
+
+    // If no food-specific keyword matched, still surface the strongest generic
+    // image label so the user can see that the app did try to identify the image.
+    if (label == null) {
+      final allLabels = await service.recognizeAllLabels(sourcePath);
+      if (allLabels.isNotEmpty) {
+        label = allLabels.first;
+        description = 'זוהה כתווית כללית באמצעות ML Kit: ${allLabels.take(3).join(', ')}';
+      } else {
+        label = 'מזון בתמונה';
+        description = 'ML Kit ניסה לזהות את התמונה, אבל לא החזיר תווית מספיק ברורה. אפשר לערוך ידנית את שם המזון.';
+      }
+    }
+
+    final hebrewLabel = FoodRecognitionService.translateLabel(label);
+    return {
+      'name': hebrewLabel,
+      'calories': 0,
+      'protein': 0.0,
+      'carbs': 0.0,
+      'fat': 0.0,
+      'description': description,
+    };
+ }
 }

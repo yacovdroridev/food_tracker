@@ -4,18 +4,12 @@ enum MealType { breakfast, lunch, dinner, snack }
 
 class FoodItem {
   final String imagePath; // Local path or base64 data URL
-  final String caption;   // Text description of this specific item
+  final String caption; // Text description of this specific item
 
-  FoodItem({
-    required this.imagePath,
-    required this.caption,
-  });
+  FoodItem({required this.imagePath, required this.caption});
 
   Map<String, dynamic> toMap() {
-    return {
-      'imagePath': imagePath,
-      'caption': caption,
-    };
+    return {'imagePath': imagePath, 'caption': caption};
   }
 
   factory FoodItem.fromMap(Map<String, dynamic> map) {
@@ -27,14 +21,16 @@ class FoodItem {
 
   String toJson() => json.encode(toMap());
 
-  factory FoodItem.fromJson(String source) => FoodItem.fromMap(json.decode(source));
+  factory FoodItem.fromJson(String source) =>
+      FoodItem.fromMap(json.decode(source));
 }
 
 class FoodEntry {
   final String id;
   final DateTime dateTime;
   final String foodName;
-  final List<FoodItem> items; // Multiple food items, each with a picture and custom caption
+  final List<FoodItem>
+  items; // Multiple food items, each with a picture and custom caption
   final MealType mealType;
   final String? notes;
 
@@ -62,15 +58,21 @@ class FoodEntry {
     List<FoodItem> foodItems = [];
     if (map['items'] != null) {
       foodItems = List<FoodItem>.from(
-        (map['items'] as List).map((x) => FoodItem.fromMap(x as Map<String, dynamic>)),
+        (map['items'] as List).map(
+          (x) => FoodItem.fromMap(x as Map<String, dynamic>),
+        ),
       );
     } else if (map['imagePaths'] != null) {
       // Backward compatibility with version 2.0 (list of strings)
       final paths = List<String>.from(map['imagePaths']);
-      foodItems = paths.map((path) => FoodItem(imagePath: path, caption: '')).toList();
+      foodItems = paths
+          .map((path) => FoodItem(imagePath: path, caption: ''))
+          .toList();
     } else if (map['imagePath'] != null) {
       // Backward compatibility with version 1.0 (single string)
-      foodItems = [FoodItem(imagePath: map['imagePath'] as String, caption: '')];
+      foodItems = [
+        FoodItem(imagePath: map['imagePath'] as String, caption: ''),
+      ];
     }
 
     return FoodEntry(
@@ -88,5 +90,6 @@ class FoodEntry {
 
   String toJson() => json.encode(toMap());
 
-  factory FoodEntry.fromJson(String source) => FoodEntry.fromMap(json.decode(source));
+  factory FoodEntry.fromJson(String source) =>
+      FoodEntry.fromMap(json.decode(source));
 }

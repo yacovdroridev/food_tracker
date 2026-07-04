@@ -24,8 +24,7 @@ class ReportExcelService {
               entry.dateTime.month == referenceDate.month,
         ReportPeriod.all => true,
       };
-    }).toList()
-      ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
+    }).toList()..sort((a, b) => b.dateTime.compareTo(a.dateTime));
 
     return filtered;
   }
@@ -43,12 +42,30 @@ class ReportExcelService {
     final sheet = excel[sheetName];
 
     sheet.appendRow([TextCellValue('דוח תזונה - ${periodLabel(period)}')]);
-    sheet.appendRow([TextCellValue('נוצר בתאריך'), TextCellValue(_dateTimeFormat.format(referenceDate))]);
-    sheet.appendRow([TextCellValue('סה״כ ארוחות'), IntCellValue(reportEntries.length)]);
-    sheet.appendRow([TextCellValue('ארוחת בוקר'), IntCellValue(_count(reportEntries, MealType.breakfast))]);
-    sheet.appendRow([TextCellValue('ארוחת צהריים'), IntCellValue(_count(reportEntries, MealType.lunch))]);
-    sheet.appendRow([TextCellValue('ארוחת ערב'), IntCellValue(_count(reportEntries, MealType.dinner))]);
-    sheet.appendRow([TextCellValue('ביניים'), IntCellValue(_count(reportEntries, MealType.snack))]);
+    sheet.appendRow([
+      TextCellValue('נוצר בתאריך'),
+      TextCellValue(_dateTimeFormat.format(referenceDate)),
+    ]);
+    sheet.appendRow([
+      TextCellValue('סה״כ ארוחות'),
+      IntCellValue(reportEntries.length),
+    ]);
+    sheet.appendRow([
+      TextCellValue('ארוחת בוקר'),
+      IntCellValue(_count(reportEntries, MealType.breakfast)),
+    ]);
+    sheet.appendRow([
+      TextCellValue('ארוחת צהריים'),
+      IntCellValue(_count(reportEntries, MealType.lunch)),
+    ]);
+    sheet.appendRow([
+      TextCellValue('ארוחת ערב'),
+      IntCellValue(_count(reportEntries, MealType.dinner)),
+    ]);
+    sheet.appendRow([
+      TextCellValue('ביניים'),
+      IntCellValue(_count(reportEntries, MealType.snack)),
+    ]);
 
     sheet.appendRow([
       TextCellValue('תאריך'),
@@ -66,7 +83,12 @@ class ReportExcelService {
         TextCellValue(_timeFormat.format(entry.dateTime)),
         TextCellValue(mealTypeLabel(entry.mealType)),
         TextCellValue(entry.foodName),
-        TextCellValue(entry.items.map((item) => item.caption).where((caption) => caption.trim().isNotEmpty).join(', ')),
+        TextCellValue(
+          entry.items
+              .map((item) => item.caption)
+              .where((caption) => caption.trim().isNotEmpty)
+              .join(', '),
+        ),
         TextCellValue(entry.notes ?? ''),
         IntCellValue(entry.items.length),
       ]);
@@ -91,14 +113,13 @@ class ReportExcelService {
     return Uint8List.fromList(encoded);
   }
 
-  static String buildFileName({
-    required ReportPeriod period,
-    DateTime? now,
-  }) {
+  static String buildFileName({required ReportPeriod period, DateTime? now}) {
     final referenceDate = now ?? DateTime.now();
     final suffix = switch (period) {
-      ReportPeriod.weekly => 'weekly_${_fileDateFormat.format(_weekStart(referenceDate))}',
-      ReportPeriod.monthly => 'monthly_${intl.DateFormat('yyyy_MM').format(referenceDate)}',
+      ReportPeriod.weekly =>
+        'weekly_${_fileDateFormat.format(_weekStart(referenceDate))}',
+      ReportPeriod.monthly =>
+        'monthly_${intl.DateFormat('yyyy_MM').format(referenceDate)}',
       ReportPeriod.all => 'all_${_fileDateFormat.format(referenceDate)}',
     };
     return 'food_tracker_report_$suffix.xlsx';

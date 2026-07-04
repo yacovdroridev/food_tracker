@@ -36,15 +36,18 @@ void main() {
       ),
     ];
 
-    test('filters weekly reports from Sunday to Saturday around selected date', () {
-      final reportEntries = ReportExcelService.filterEntries(
-        entries: entries,
-        period: ReportPeriod.weekly,
-        now: DateTime(2026, 6, 20),
-      );
+    test(
+      'filters weekly reports from Sunday to Saturday around selected date',
+      () {
+        final reportEntries = ReportExcelService.filterEntries(
+          entries: entries,
+          period: ReportPeriod.weekly,
+          now: DateTime(2026, 6, 20),
+        );
 
-      expect(reportEntries.map((entry) => entry.id), ['2', '1']);
-    });
+        expect(reportEntries.map((entry) => entry.id), ['2', '1']);
+      },
+    );
 
     test('filters monthly reports by selected month', () {
       final reportEntries = ReportExcelService.filterEntries(

@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import '../providers/food_provider.dart';
 import '../models/food_entry.dart';
-import 'settings_screen.dart';
 
 class AddFoodScreen extends StatefulWidget {
   final FoodEntry? existingEntry; // Optional existing entry for Edit Mode
@@ -74,6 +73,9 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
             'caption': 'פריט ${_items.length + 1}',
           });
         });
+        
+        // Automatically run food recognition after adding image
+        _runAIAnalysis();
       }
     } catch (e) {
       debugPrint("Error picking image: $e");
@@ -131,25 +133,20 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
     );
   }
 
-  Future<void> _runAIAnalysis() async {
+    Future<void> _runAIAnalysis() async {
     final foodProvider = Provider.of<FoodProvider>(context, listen: false);
     
-    if (foodProvider.geminiApiKey == null || foodProvider.geminiApiKey!.isEmpty) {
-      _showKeyRequiredDialog();
-      return;
-    }
-
     if (_items.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('אנא צלמו או הוסיפו תמונת אוכל לפחות לפני הפעלת ה-AI 📸'))
+        const SnackBar(content: Text('אנא צלמו או הוסיפו תמונת אוכל לפחות לפני הפעלת הזיהוי 📸'))
       );
       return;
     }
-
+    
     setState(() {
       _isAnalyzing = true;
     });
-
+    
     try {
       int totalCalories = 0;
       double totalProtein = 0;
@@ -157,17 +154,17 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
       double totalFat = 0;
       List<String> identifiedNames = [];
       List<String> detailsNotes = [];
-
+      
       for (int i = 0; i < _items.length; i++) {
         final Map<String, dynamic> item = _items[i];
         final XFile? file = item['file'] as XFile?;
         final String? path = item['imagePath'] as String?;
-
-        final result = await foodProvider.analyzeFoodImage(
+        
+        final result = await foodProvider.analyzeFoodImageOnDevice(
           imageFile: file,
           imagePath: path,
         );
-
+        
         if (result != null) {
           final String name = result['name'] ?? 'מאכל מזוהה';
           final int cal = result['calories'] ?? 0;
@@ -175,26 +172,26 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
           final double carb = (result['carbs'] ?? 0).toDouble();
           final double fat = (result['fat'] ?? 0).toDouble();
           final String desc = result['description'] ?? '';
-
+          
           setState(() {
             _items[i]['caption'] = name;
           });
-
+          
           identifiedNames.add(name);
           totalCalories += cal;
           totalProtein += prot;
           totalCarbs += carb;
           totalFat += fat;
-
+          
           detailsNotes.add('• **$name**: $cal קק״ל (חלבון: $protג, פחמימות: $carbג, שומן: $fatג) - $desc');
         }
       }
-
+      
       if (identifiedNames.isNotEmpty) {
         _foodNameController.text = identifiedNames.join(', ');
-
+        
         final buffer = StringBuffer();
-        buffer.writeln('📊 הערכת ערכים תזונתיים באמצעות AI:');
+        buffer.writeln('📊 זיהוי מזון באמצעות ML Kit:');
         buffer.writeln('🔥 סה״כ קלוריות: $totalCalories קק״ל');
         buffer.writeln('💪 חלבונים: ${totalProtein.toStringAsFixed(1)} גרם');
         buffer.writeln('🌾 פחמימות: ${totalCarbs.toStringAsFixed(1)} גרם');
@@ -204,22 +201,31 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
         for (final detail in detailsNotes) {
           buffer.writeln(detail);
         }
-
+        
         _notesController.text = buffer.toString();
-
+        
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('ה-AI זיהה את המאכלים וחישב את הערכים בהצלחה! 🪄🍎'),
+              content: Text('הזיהוי הושלם בהצלחה! 🍎📸'),
               backgroundColor: Color(0xFF10B981),
             ),
           );
         }
       } else {
-        throw Exception("לא התקבלו נתונים תקינים מניתוח התמונה.");
+        _foodNameController.text = 'מזון לא מזוהה';
+        _notesController.text = 'ML Kit ניסה לזהות את התמונה אך לא החזיר תוצאה ברורה. אפשר לערוך ידנית את שם המזון והערכים.';
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('ניסיתי לזהות את התמונה, אבל לא נמצאה תוצאה ברורה. אפשר לערוך ידנית.'),
+              backgroundColor: Color(0xFFF59E0B),
+            ),
+          );
+        }
       }
     } catch (e) {
-      debugPrint("Analysis UI error: $e");
+      debugPrint('Analysis UI error: $e');
       if (mounted) {
         _showErrorDialog(e.toString());
       }
@@ -232,65 +238,30 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
     }
   }
 
-  void _showKeyRequiredDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          backgroundColor: const Color(0xFF1E293B),
-          title: const Text('מפתח Gemini חסר 🔑', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          content: const Text(
-            'כדי ליהנות מזיהוי מאכלים וחישוב ערכים תזונתיים אוטומטי באמצעות בינה מלאכותית, עליכם להזין תחילה מפתח Gemini API חופשי וחינמי של גוגל במסך ההגדרות.',
-            style: TextStyle(color: Color(0xFF94A3B8), height: 1.4),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('סגור', style: TextStyle(color: Color(0xFF64748B))),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const SettingsScreen()),
-                );
-              },
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
-              child: const Text('הגדרת מפתח 🔑', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   void _showErrorDialog(String errorMsg) {
-    showDialog(
-      context: context,
-      builder: (context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          backgroundColor: const Color(0xFF1E293B),
-          title: const Text('שגיאה בזיהוי ה-AI ⚠️', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          content: Text(
-            'הפעלת זיהוי ה-AI נכשלה עם השגיאה הבאה:\n\n$errorMsg\n\nאנא ודאו שמפתח ה-API תקין, שיש חיבור אינטרנט יציב, ושלא חרגתם ממכסות השימוש החינמיות של גוגל.',
-            style: const TextStyle(color: Color(0xFFE2E8F0), height: 1.4, fontSize: 13),
-          ),
-          actions: [
-            ElevatedButton(
-              onPressed: () => Navigator.pop(context),
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1E293B), side: const BorderSide(color: Color(0xFF334155))),
-              child: const Text('הבנתי', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+      showDialog(
+        context: context,
+        builder: (context) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            backgroundColor: const Color(0xFF1E293B),
+            title: const Text('שגיאה בזיהוי המזון ⚠️', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            content: Text(
+              'הפעלת זיהוי המזון נכשלה עם השגיאה הבאה:\n\n$errorMsg\n\nאנא ודאו שהתמונה ברורה ושהפריט מזון מוצג היטב, ולאחר מכן נסו שוב.',
+              style: const TextStyle(color: Color(0xFFE2E8F0), height: 1.4, fontSize: 13),
             ),
-          ],
+            actions: [
+              ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1E293B), side: const BorderSide(color: Color(0xFF334155))),
+                child: const Text('הבנתי', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
         ),
-      ),
-    );
-  }
+      );
+    }
 
   Future<void> _saveForm() async {
     if (!_formKey.currentState!.validate()) return;
